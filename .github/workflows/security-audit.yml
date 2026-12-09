@@ -1,9 +1,12 @@
 name: Security audit
 
-# RustSec advisories (cargo audit) and licence / advisory / ban / source policy (cargo deny),
-# on a fresh resolve of the real graph (every ALICE-* dependency is taken by git at a pinned rev),
-# so an advisory against any crate in the graph, one that comes in through an ALICE-* crate
-# included, turns this red without a change here.
+# RustSec advisories in every tracked Cargo.lock (scripts/lock_audit.py runs cargo audit on the root,
+# example and tool lockfiles: vulnerabilities and unmaintained / unsound notices fail, accepted ones only
+# through .cargo/audit.toml, each scoped and dated with its hold), and licence / advisory / ban / source
+# policy (cargo deny) on a fresh resolve of the real graph (every ALICE-* dependency is taken by git at a
+# pinned rev). The weekly run fetches the advisory database again, so a new advisory against any crate
+# in a lockfile or in the graph, one that comes in through an ALICE-* crate included, turns this red
+# without a change here.
 
 on:
   # every event is looked at; the `changes` job decides whether the scans run (a path filter
@@ -52,11 +55,11 @@ jobs:
           echo "base ${base}"; printf '%s\n' "${files}"
           deps=false
           # a here-string, not a pipe: under pipefail grep -q may close the pipe before printf ends
-          if grep -Eq '^(Cargo\.toml|Cargo\.lock|deny\.toml|\.github/workflows/security-audit\.yml|\.github/alice-siblings|scripts/(test_)?(sibling_coverage_guard|advisory_hold_guard)\.py|scripts/advisory_holds\.toml|\.cargo/audit\.toml)' <<<"${files}"; then deps=true; fi
+          if grep -Eq '^(Cargo\.toml|(.*/)?Cargo\.lock|deny\.toml|\.github/workflows/security-audit\.yml|\.github/alice-siblings|scripts/(test_)?(sibling_coverage_guard|advisory_hold_guard|lock_audit)\.py|scripts/advisory_holds\.toml|\.cargo/audit\.toml)' <<<"${files}"; then deps=true; fi
           echo "deps=${deps}" >> "${GITHUB_OUTPUT}"
 
   audit:
-    name: cargo audit (RustSec)
+    name: cargo audit (RustSec, every tracked Cargo.lock)
     needs: changes
     if: always() && (needs.changes.result == 'skipped' || needs.changes.outputs.deps == 'true')
     runs-on: ubuntu-latest
@@ -65,22 +68,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
-      # fresh resolve (no Cargo.lock is committed); the guard (its tests first) checks that the
-      # resolve holds this crate and every path sibling, else the scan would compare nothing
-      - name: Resolve
+      # the committed lockfiles are what is built (the root Cargo.lock, the example's and the tool's);
+      # the guard (its tests first) checks that the root lockfile holds this crate and every path
+      # sibling, and the lock audit fails on 0 lockfiles or a lockfile read as 0 crates
+      - name: Committed lockfiles hold every sibling
         run: |
           set -euo pipefail
-          rm -f Cargo.lock
-          cargo generate-lockfile
           python3 scripts/test_sibling_coverage_guard.py
           python3 scripts/sibling_coverage_guard.py --manifest Cargo.toml --lock Cargo.lock
-      - name: Run cargo audit
+      - name: Lock audit (tests, then every tracked Cargo.lock)
         run: |
-          set -o pipefail
-          cargo audit --deny yanked 2>&1 | tee audit.log
-          n=$(grep -oE 'vulnerabilities \([0-9]+ crate dependencies\)' audit.log | grep -oE '[0-9]+' | head -1)
-          [ "${n:-0}" -gt 0 ] || { echo "::error::cargo audit scanned ${n:-0} crates"; exit 1; }
-          echo "cargo audit scanned ${n} crates"
+          set -euo pipefail
+          LOCK_AUDIT_REQUIRE_TOOL=1 python3 scripts/test_lock_audit.py
+          python3 scripts/lock_audit.py
 
   deny:
     name: cargo deny (advisories, licences, bans, sources)
