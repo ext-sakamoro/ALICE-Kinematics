@@ -5,6 +5,7 @@ All notable changes to ALICE-Kinematics will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `examples/rerun-viz`: rerun を 0.22 から 0.45 へ、feature は `sdk` だけにする (`native_viewer` を外す) example は `spawn()` で PATH 上の `rerun` viewer に送るので、viewer を同じ process に組み込む必要が無い 外した結果、example の lock から quick-xml 0.30 / 0.36 / 0.39 (RUSTSEC-2026-0194 / 0195)、rustls / rustls-webpki / webpki-roots、thrift、url 2.5.8、ttf-parser (RUSTSEC-2026-0192) など cargo-deny の advisories が 24 件から 0 件になる toolchain の pin は rerun 0.45 の rust-version に合わせて 1.93.0 から 1.98.1 へ、alice-det-math の rev は変えていない README に viewer (同じ版の `rerun`) の入れ方を書いた
 - `examples/rerun-viz/Cargo.lock`: alice-kinematics を 0.4.0 に、その依存の alice-det-math (main 702f24ac) を足す (manifest と食い違っていた、`cargo update -p alice-kinematics` の範囲だけ)
 - `scripts/fneg_fma_ir_check.py` / `scripts/test_fneg_fma_ir_check.py` を ALICE-Law の表の target の bytes へ、`.github/shared-files-pin` を ALICE-Law 4bb6b50 へ (crate の .ll を固定の release/deps でなく cargo の compiler-artifact の知らせから見つける 週次の g3-ir で .ll が 0 件になっていた)
 - 共有 file を ALICE-Law の表の bytes へ: `.github/workflows/public-text.yml` / `scripts/public_text.sh` / `scripts/test_public_text.py` (workflow は checkout の branch を読み `--new-since` で新しい commit を読む、`.github/public-text-pin` を同時に移す)
