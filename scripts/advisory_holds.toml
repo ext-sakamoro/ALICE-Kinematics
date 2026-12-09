@@ -19,3 +19,29 @@
 #        must match one of them; a pre-release matches only a range that names a
 #        pre-release of the same release. Empty when no version is safe: then every
 #        version in Cargo.lock must be held.
+
+[[hold]]
+id = "RUSTSEC-2026-0543"
+kind = "unmaintained"
+crate = "chrono"
+version = "0.4.45"
+lock = "examples/rerun-viz/Cargo.lock"
+dependents = ["arrow-arith 58.4.2", "arrow-array 58.4.2", "arrow-cast 58.4.2", "arrow-json 58.4.2"]
+fixed = []
+expires = "2026-12-30"
+until = "rerun drops arrow's chrono or chrono / arrow gets a maintained release"
+reason = "chrono 0.4.45 <- arrow-arith / arrow-array / arrow-cast / arrow-json 58.4.2 <- quiver 0.6.2 <- re_chunk_index 0.45.0 <- re_chunk_store <- re_entity_db <- rerun 0.45.0 (feature sdk) in examples/rerun-viz/Cargo.lock; the sdk feature does not build without arrow, so no rerun 0.45 path is chrono-free"
+until_release = [{crate = "rerun", newer_than = "0.45.0"}]
+
+[[hold]]
+id = "RUSTSEC-2024-0436"
+kind = "unmaintained"
+crate = "paste"
+version = "1.0.15"
+lock = "examples/rerun-viz/Cargo.lock"
+dependents = ["re_query 0.45.0", "re_string_interner 0.45.0"]
+fixed = []
+expires = "2026-12-30"
+until = "rerun drops paste"
+reason = "paste 1.0.15 <- re_query 0.45.0 / re_string_interner 0.45.0 <- rerun 0.45.0 (feature sdk) in examples/rerun-viz/Cargo.lock; no version of paste is maintained"
+until_release = [{crate = "rerun", newer_than = "0.45.0"}]

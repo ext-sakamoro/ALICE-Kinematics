@@ -1,0 +1,7 @@
+# Advisories accepted by scripts/lock_audit.py, each scoped to the lockfile it is in and dated with its
+# hold in scripts/advisory_holds.toml (scripts/advisory_hold_guard.py keeps the two exact)
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0543",  # in examples/rerun-viz/Cargo.lock until 2026-12-30: chrono 0.4.45 unmaintained, no maintained version, through arrow under rerun 0.45
+  "RUSTSEC-2024-0436",  # in examples/rerun-viz/Cargo.lock until 2026-12-30: paste 1.0.15 unmaintained, no maintained version, through rerun 0.45
+]

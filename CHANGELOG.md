@@ -14,6 +14,9 @@ All notable changes to ALICE-Kinematics will be documented in this file.
 - CI: `actions/cache` を v6 へ (v5 は node20 で actionlint が error にする)
 
 ### Security
+- `scripts/lock_audit.py` と試験を追加し、security-audit の audit job を追跡している全 `Cargo.lock` (root / `examples/rerun-viz` / `tools/no-outer-fneg-of-fma`) への cargo audit に置き換える 脆弱性と unmaintained / unsound の通知で fail、受け入れは `.cargo/audit.toml` の lock を名指しして日付を持つ行だけ root の lock を消して作り直す手順と「Cargo.lock は commit していない」という古い記述を外す preflight に同じ手順と hold の検査を足す
+- `scripts/advisory_hold_guard.py` と試験: hold に `lock` (root 以外の追跡している Cargo.lock) を足す その lock で版・依存元・他の版を照合し、deny.toml では無視せず、`.cargo/audit.toml` の行が同じ lock と同じ日付を名指しすることを求める
+- `examples/rerun-viz/Cargo.lock` の chrono 0.4.45 (RUSTSEC-2026-0543) と paste 1.0.15 (RUSTSEC-2024-0436) を 2026-12-30 までの hold にする どちらも保守された版が無く rerun 0.45 の `sdk` から外せない rerun の次の release で見直す
 - `scripts/advisory_hold_guard.py` と試験を ALICE-Law の表の bytes へ: hold に `reason` と `until_release` を求め、上流の新しい release が出たら fail、何も無視していない時の空の hold を通し、deny.toml の `unused-ignored-advisory = "deny"` と cargo audit の `--ignore` に必ず hold を求める
 - bincode 2.0.1 (RUSTSEC-2025-0141、保守されていない) の hold と deny.toml の無視を外す alice-lol main (e21b5c2) が alice-sdf を bincode を引かない版にしたので、依存の graph に bincode が無い
 

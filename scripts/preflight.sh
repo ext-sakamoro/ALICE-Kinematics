@@ -90,6 +90,15 @@ step "public-text.yml / public-text: Public text (ALICE-Law checker at the pin; 
 python3 scripts/test_public_text.py
 scripts/public_text.sh
 
+step "security-audit.yml / audit: lock audit (tests, then every tracked Cargo.lock)"
+need cargo-audit "cargo install cargo-audit --locked"
+LOCK_AUDIT_REQUIRE_TOOL=1 python3 scripts/test_lock_audit.py
+python3 scripts/lock_audit.py
+
+step "security-audit.yml / deny: advisory holds (tests, then the holds against the committed lockfiles)"
+python3 scripts/test_advisory_hold_guard.py
+python3 scripts/advisory_hold_guard.py --require-index
+
 step "ci.yml / float-environment: No negated fma result (syntax tree, tests then check)"
 cargo fmt --manifest-path tools/no-outer-fneg-of-fma/Cargo.toml -- --check
 cargo test --quiet --locked --manifest-path tools/no-outer-fneg-of-fma/Cargo.toml
