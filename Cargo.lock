@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "alice-det-math"
 version = "0.6.1"
-source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#61e1c66afcacc49a05c2707b79aec766a3008ab4"
+source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#75fc0145175055dd724842187684f54169959fbe"
 dependencies = [
  "bytemuck",
  "wide",
@@ -23,7 +23,7 @@ dependencies = [
 [[package]]
 name = "alice-lol"
 version = "0.5.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#2416c46effe229e53be58ca2087e22b073d8f8a3"
 dependencies = [
  "alice-det-math",
  "alice-lol-layout",
@@ -38,7 +38,7 @@ dependencies = [
 [[package]]
 name = "alice-lol-layout"
 version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#2416c46effe229e53be58ca2087e22b073d8f8a3"
 dependencies = [
  "sha2",
 ]
@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "alice-lol-macro"
 version = "0.4.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#2416c46effe229e53be58ca2087e22b073d8f8a3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "alice-sdf"
 version = "7.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#03f76eec63bba880f3f595eb3257f07d2169547a"
+source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#d068f95e465cbcec9b87a2ef2483c7031e7dac94"
 dependencies = [
  "alice-det-math",
  "alice-zip",
@@ -75,7 +75,7 @@ dependencies = [
 [[package]]
 name = "alice-zip"
 version = "0.12.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#4d5acf2c2d94c1950a7ee724fcba8c95c283b3e8"
+source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#963b047fb6909c5029b4d25c99005f612b2e4d07"
 dependencies = [
  "alice-det-math",
  "libm",
