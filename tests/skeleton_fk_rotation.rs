@@ -2,7 +2,7 @@
 //!
 //! oracle: every expected position is a closed form written here from the inputs (the joints'
 //! `local_position` offsets and the angles) and exact values of sine and cosine at 0, 90 and
-//! 180 degrees; the rest positions are summed here along the parent chain, not read back from
+//! 180 degrees, or `f64` sine and cosine of the same `f32` angle off the quarter turns; the rest positions are summed here along the parent chain, not read back from
 //! the crate's forward kinematics.
 //!
 //! Tolerance: the angles are `f32` (`FRAC_PI_2`, `PI`), which differ from the exact angle by at
@@ -374,4 +374,146 @@ fn every_joint_turns_with_a_root_rotated_about_x_and_about_z() {
         );
     }
     assert_eq!(compared, 2 * 3 * Skeleton::default_humanoid().joints.len());
+}
+
+/// Turns `v` about X by an angle with sine `s` and cosine `c` (right-handed), in `f64`
+fn rx64(v: [f64; 3], s: f64, c: f64) -> [f64; 3] {
+    [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]
+}
+
+/// Turns `v` about Y (right-handed)
+fn ry64(v: [f64; 3], s: f64, c: f64) -> [f64; 3] {
+    [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
+}
+
+/// Turns `v` about Z (right-handed)
+fn rz64(v: [f64; 3], s: f64, c: f64) -> [f64; 3] {
+    [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]]
+}
+
+/// Sine and cosine of an `f32` angle, in `f64`: an independent reference (platform libm, well
+/// under an `f32` ulp off), not the crate's `alice_det_math::sin_cos`
+#[expect(
+    clippy::disallowed_methods,
+    reason = "closed-form oracle: the expected value must come from an independent f64 reference, not from the crate under test, and its tolerance absorbs a few ulp of platform libm"
+)]
+fn sc(t: f32) -> (f64, f64) {
+    (f64::from(t).sin(), f64::from(t).cos())
+}
+
+fn add64(p: Vec3k, d: [f64; 3]) -> Vec3k {
+    Vec3k::new(
+        (f64::from(p.x) + d[0]) as f32,
+        (f64::from(p.y) + d[1]) as f32,
+        (f64::from(p.z) + d[2]) as f32,
+    )
+}
+
+/// Angles off the quarter turns: at 0, 90 and 180 degrees sine and cosine are exactly 0 and ±1,
+/// so a formula that swaps them, or swaps an axis, can agree there. Here the angles are 30 and
+/// 37 degrees (as `f32`), and the expected values use `f64` sine and cosine of the same `f32`
+/// angle, so the angle itself carries no error; the bound is the same `TOL_ULPS` as above
+/// (sin/cos within an ulp, one rounding per product and add, at most 2 rotations deep).
+///
+/// Cases on the arm chain `LeftUpperArm -> LeftLowerArm -> LeftHand` (offsets `(L1, 0, 0)` and
+/// `(L2, 0, 0)`):
+/// - the elbow bent about Z by 30 and by 37 degrees: hand = elbow + `Rz(t) (L2, 0, 0)`;
+/// - composed X then Y: upper arm `Rx(a)`, forearm `Ry(b)`, hand = elbow + `Rx(a) Ry(b) (L2, 0, 0)`
+///   `= (L2 cos b, L2 sin a sin b, -L2 cos a sin b)`;
+/// - composed Z then Y: upper arm `Rz(a)`, forearm `Ry(b)`, elbow = shoulder + `Rz(a) (L1, 0, 0)`,
+///   hand = elbow + `Rz(a) Ry(b) (L2, 0, 0)`;
+/// - one joint with angles on X, Y and Z at once: hand = elbow + `Rz(c) Ry(b) Rx(a) (L2, 0, 0)`,
+///   with the forearm's world axes the columns of that product.
+#[test]
+fn angles_off_the_quarter_turns_match_the_closed_forms() {
+    let a = 30.0_f32.to_radians();
+    let b = 37.0_f32.to_radians();
+    let c = (-52.0_f32).to_radians();
+    let (sa, ca) = sc(a);
+    let (sb, cb) = sc(b);
+    let (s_c, c_c) = sc(c);
+    let mut compared = 0;
+
+    // the elbow bent about Z
+    for t in [a, b] {
+        let mut s = Skeleton::default_humanoid();
+        chain_preconditions(&s);
+        let elbow = at(&s, BoneId::LeftLowerArm);
+        let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
+        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, 0.0, t));
+        let scale = scale_of(&s, index(&s, BoneId::LeftHand));
+        let (st, ct) = sc(t);
+        let want = add64(elbow, rz64([l2, 0.0, 0.0], st, ct));
+        compared += close(at(&s, BoneId::LeftLowerArm), elbow, scale, "elbow");
+        compared += close(
+            at(&s, BoneId::LeftHand),
+            want,
+            scale,
+            &format!("hand at {t}"),
+        );
+    }
+
+    // composed: parent about X or Z, child about Y
+    type Turn = fn([f64; 3], f64, f64) -> [f64; 3];
+    let parents: [(Vec3k, Turn, &str); 2] = [
+        (Vec3k::new(a, 0.0, 0.0), rx64, "Rx(a) Ry(b)"),
+        (Vec3k::new(0.0, 0.0, a), rz64, "Rz(a) Ry(b)"),
+    ];
+    for (parent, turn, what) in parents {
+        let mut s = Skeleton::default_humanoid();
+        chain_preconditions(&s);
+        let shoulder = at(&s, BoneId::LeftUpperArm);
+        let l1 = f64::from(offset(&s, BoneId::LeftLowerArm).x);
+        let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
+        s.set_rotation(BoneId::LeftUpperArm, parent);
+        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, b, 0.0));
+        let scale = scale_of(&s, index(&s, BoneId::LeftHand));
+        let elbow = turn([l1, 0.0, 0.0], sa, ca);
+        let hand = turn(ry64([l2, 0.0, 0.0], sb, cb), sa, ca);
+        let elbow_w = add64(shoulder, elbow);
+        let hand_w = add64(
+            shoulder,
+            [elbow[0] + hand[0], elbow[1] + hand[1], elbow[2] + hand[2]],
+        );
+        compared += close(at(&s, BoneId::LeftLowerArm), elbow_w, scale, what);
+        compared += close(at(&s, BoneId::LeftHand), hand_w, scale, what);
+        // every coordinate of the hand's offset is off 0 and off ±L2 (the case is generic)
+        for (k, h) in hand.iter().enumerate() {
+            assert!(
+                h.abs() > 0.1 * l2 && h.abs() < 0.95 * l2,
+                "{what}: offset[{k}] = {h} not generic"
+            );
+        }
+    }
+
+    // one joint with all three angles
+    let mut s = Skeleton::default_humanoid();
+    chain_preconditions(&s);
+    let elbow = at(&s, BoneId::LeftLowerArm);
+    let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
+    s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(a, b, c));
+    let scale = scale_of(&s, index(&s, BoneId::LeftHand));
+    let r = |v: [f64; 3]| rz64(ry64(rx64(v, sa, ca), sb, cb), s_c, c_c);
+    compared += close(
+        at(&s, BoneId::LeftHand),
+        add64(elbow, r([l2, 0.0, 0.0])),
+        scale,
+        "hand Rz Ry Rx",
+    );
+    let axes = s
+        .joint_world_axes(BoneId::LeftLowerArm)
+        .expect("joint present");
+    for (k, unit) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let col = r(unit);
+        compared += close(
+            axes[k],
+            Vec3k::new(col[0] as f32, col[1] as f32, col[2] as f32),
+            1.0,
+            &format!("forearm axis {k}"),
+        );
+    }
+    assert_eq!(compared, 4 * 3 + 4 * 3 + 3 + 3 * 3);
 }

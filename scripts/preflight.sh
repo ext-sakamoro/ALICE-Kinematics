@@ -121,7 +121,7 @@ if [[ $quick -eq 1 ]]; then
 fi
 
 step "ci.yml / test: cargo test (default, with the Law tests counted)"
-( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh semantics_golden=8,kin_semantics_id=11,float_edge_golden=4,law_max_min_ties=4,stream_hello=14,float_environment=2,nan_boundaries=54,skeleton_pose=4,named_bones=8,skeleton_fk_rotation=8 -- cargo test --lib --tests )
+( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh semantics_golden=8,kin_semantics_id=11,float_edge_golden=4,law_max_min_ties=4,stream_hello=14,float_environment=2,nan_boundaries=54,skeleton_pose=4,named_bones=8,skeleton_fk_rotation=9 -- cargo test --lib --tests )
 
 step "ci.yml / test: cargo test (encoder)"
 ( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh law_max_min_ties=5,nan_boundaries=63 -- cargo test --lib --tests --features encoder )
@@ -129,7 +129,7 @@ step "ci.yml / test: cargo test (encoder)"
 step "ci.yml / test: cargo test (lol bridge)"
 ( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh nan_boundaries=55 -- cargo test --lib --tests --features lol )
 step "ci.yml / release: cargo test --release (default, with the Law tests counted)"
-( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh semantics_golden=8,kin_semantics_id=11,float_edge_golden=4,law_max_min_ties=4,stream_hello=14,float_environment=2,nan_boundaries=54,skeleton_pose=4,named_bones=8,skeleton_fk_rotation=8 -- cargo test --release --lib --tests )
+( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh semantics_golden=8,kin_semantics_id=11,float_edge_golden=4,law_max_min_ties=4,stream_hello=14,float_environment=2,nan_boundaries=54,skeleton_pose=4,named_bones=8,skeleton_fk_rotation=9 -- cargo test --release --lib --tests )
 step "ci.yml / release: cargo test --release (encoder)"
 ( export CARGO_TERM_COLOR="always" RUSTFLAGS="-Dwarnings"; scripts/run_tests.sh law_max_min_ties=5,nan_boundaries=63 -- cargo test --release --lib --tests --features encoder )
 step "ci.yml / release: cargo test --release (lol bridge)"
