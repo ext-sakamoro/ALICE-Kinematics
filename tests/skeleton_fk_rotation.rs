@@ -321,3 +321,54 @@ fn zero_rotations_keep_the_rest_bits_signed_zeros_included() {
         "only {negative_zeros} joints at x = -0.0"
     );
 }
+
+/// A root rotated about X and about Z by 90 degrees, each a right-handed closed form on the rest
+/// offset `d` from the hips: `Rx(90) d = (d.x, -d.z, d.y)`, `Rz(90) d = (-d.y, d.x, d.z)`. The
+/// spine is laid along +Y, so both turns move it (a sign error in either matrix sends it the
+/// other way).
+#[test]
+fn every_joint_turns_with_a_root_rotated_about_x_and_about_z() {
+    type Turn = fn(Vec3k) -> Vec3k;
+    let cases: [(Vec3k, Turn, &str); 2] = [
+        (
+            Vec3k::new(FRAC_PI_2, 0.0, 0.0),
+            |d| Vec3k::new(d.x, -d.z, d.y),
+            "Rx(90)",
+        ),
+        (
+            Vec3k::new(0.0, 0.0, FRAC_PI_2),
+            |d| Vec3k::new(-d.y, d.x, d.z),
+            "Rz(90)",
+        ),
+    ];
+    let mut compared = 0;
+    for (angles, turn, what) in cases {
+        let mut s = Skeleton::default_humanoid();
+        let root = s
+            .joints
+            .iter()
+            .position(|j| j.parent.is_none())
+            .expect("root");
+        let hips = rest_sum(&s, root);
+        let rest: Vec<Vec3k> = (0..s.joints.len()).map(|i| rest_sum(&s, i)).collect();
+        let root_id = s.joints[root].id;
+        s.set_rotation(root_id, angles);
+        let mut moved = 0;
+        for (i, j) in s.joints.iter().enumerate() {
+            let d = rest[i] - hips;
+            let t = turn(d);
+            let want = Vec3k::new(hips.x + t.x, hips.y + t.y, hips.z + t.z);
+            compared += close(
+                at(&s, j.id),
+                want,
+                scale_of(&s, i),
+                &format!("{what} {:?}", j.id),
+            );
+            if d.y != 0.0 {
+                moved += 1;
+            }
+        }
+        assert!(moved >= 8, "{what}: only {moved} joints off the hips' level");
+    }
+    assert_eq!(compared, 2 * 3 * Skeleton::default_humanoid().joints.len());
+}
