@@ -9,7 +9,8 @@
 //!   Two builds with the same value read the same bytes as the same intents.
 //! - [`KIN_SEMANTICS_ID`]: the arithmetic this build computes intents with.
 //!   It folds every recorded scenario (the packet format, the quintic
-//!   trajectory, the arm inverse kinematics and distance skinning) and the identifier of each
+//!   trajectory, the arm inverse kinematics, distance skinning and the skeleton's forward
+//!   kinematics) and the identifier of each
 //!   `alice-det-math` function the crate calls ([`DET_MATH_PINS`]), not
 //!   det-math's whole identifier, so a function it does not call moves
 //!   nothing. Two builds with the same value compute every pinned scenario to
@@ -32,7 +33,7 @@
 //!
 //! ```text
 //! KIN_WIRE_SEMANTICS_ID d5ae6ab1fdf22312e9c0c6a99d1ea6ab26c218897d2ae045658bfe3decef31ca
-//! KIN_SEMANTICS_ID      5298ae40c4c79b2bdecd0691fe7642b553937a8b2895fc8af0c4a8375fbde16e
+//! KIN_SEMANTICS_ID      6c75657a90c8abab1d1d153e347f8a425df46be1600e993f140a509c2c9ff907
 //! ```
 //!
 //! # Independent of cargo features
@@ -127,11 +128,15 @@ pub const KIN_SEMANTICS_PINS: &[(&str, [u8; 32])] = &[
         "distance skinning",
         hex32("23c41b0ce220a5e07adcb4bb84a11001b2e16e781276a686210ea6d33c1b321c"),
     ),
+    (
+        "forward kinematics",
+        hex32("7f9da974eab9fb0fa0dcb053775581a5eca9f7157257aa273606527e193516be"),
+    ),
 ];
 
 /// The functions of `alice-det-math` this crate calls (ALICE-Law's
 /// `scripts/fold_set_check.py` compares this with the calls in the source)
-pub const DET_MATH_FUNCTIONS: &[&str] = &["clamp", "max", "min"];
+pub const DET_MATH_FUNCTIONS: &[&str] = &["clamp", "max", "min", "sin_cos"];
 
 /// The identifier of each function of [`DET_MATH_FUNCTIONS`], in that order, as
 /// recorded when [`KIN_SEMANTICS_ID`] was computed. They are folded under the
@@ -152,6 +157,10 @@ pub const DET_MATH_PINS: &[(&str, [u8; 32])] = &[
         "min",
         hex32("2939e83813b26c868ec3113fb1c25102f16f28d8f24c343a727d4b1bec5904fe"),
     ),
+    (
+        "sin_cos",
+        hex32("025acd2cdc900eff683e39ef1e71de115dafe8da8a1a4b02847b41d75cbd130f"),
+    ),
 ];
 
 const _: () = alice_det_math::assert_function_pins(DET_MATH_PINS);
@@ -163,7 +172,7 @@ pub const KIN_SEMANTICS_CHECKED_AT: (&str, &str) = ("0.4.0", "1.98.1");
 /// [`KIN_SEMANTICS_PINS`] and [`DET_MATH_PINS`] (each under `det-math
 /// <function>`) described in the [module documentation](self)
 pub const KIN_SEMANTICS_ID: [u8; 32] =
-    hex32("5298ae40c4c79b2bdecd0691fe7642b553937a8b2895fc8af0c4a8375fbde16e");
+    hex32("6c75657a90c8abab1d1d153e347f8a425df46be1600e993f140a509c2c9ff907");
 
 /// Earlier values of [`KIN_SEMANTICS_ID`] whose builds compute every pinned
 /// scenario to the same bits as this one (none yet)

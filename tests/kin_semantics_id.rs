@@ -393,7 +393,7 @@ fn the_identifiers_are_the_folds_of_their_tables() {
 fn the_identifiers_are_the_recorded_values() {
     assert_eq!(
         hex(&KIN_SEMANTICS_ID),
-        "5298ae40c4c79b2bdecd0691fe7642b553937a8b2895fc8af0c4a8375fbde16e"
+        "6c75657a90c8abab1d1d153e347f8a425df46be1600e993f140a509c2c9ff907"
     );
     assert_eq!(
         hex(&KIN_WIRE_SEMANTICS_ID),

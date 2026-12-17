@@ -3,6 +3,23 @@
 //! 全身骨格の階層構造と FK 伝播。
 //! VR/モーションキャプチャ向けの標準的な関節配置。
 //!
+//! # Forward kinematics
+//!
+//! Each joint has a world rotation and a world position, computed in index order (a parent
+//! comes before its children):
+//!
+//! - world rotation = parent's world rotation · `R(local_rotation)` (a root: `R(local_rotation)`)
+//! - world position = parent's world position + parent's world rotation · `local_position`
+//!   (a root: `local_position`)
+//!
+//! so a joint's own rotation turns the offsets of its children, not its own position: bending
+//! the elbow (`LeftLowerArm`) moves the hand. `R(e)` for Euler angles `e` (radians) is
+//! `Rz(e.z) · Ry(e.y) · Rx(e.x)`: about the parent frame's X axis first, then Y, then Z, each a
+//! right-handed rotation. Sine and cosine come from `alice_det_math::sin_cos`, so the same
+//! angles give the same bits on every target. Where a rotation is the identity because every
+//! angle on the way up is exactly zero, the product is not taken and the position is the
+//! translation-only sum, so a rest pose keeps its bits (a `-0.0` offset stays `-0.0`).
+//!
 //! License: LicenseRef-Proprietary
 //! Author: Moroya Sakamoto
 
@@ -73,7 +90,8 @@ pub struct SkeletonJoint {
     pub parent: Option<usize>,
     /// ローカル位置 (親からのオフセット)。
     pub local_position: Vec3k,
-    /// ローカル回転 (オイラー角、ラジアン)。
+    /// ローカル回転 (オイラー角、ラジアン): `Rz(z) · Ry(y) · Rx(x)`, turning this joint's
+    /// children (see the [module documentation](self))
     pub local_rotation: Vec3k,
     /// ワールド位置 (FK計算後)。
     pub world_position: Vec3k,
@@ -273,17 +291,40 @@ impl Skeleton {
         skel.canonical()
     }
 
-    /// FK: ローカル位置からワールド位置を計算。
+    /// FK: ローカル回転とローカル位置からワールド位置を計算 (see the
+    /// [module documentation](self))
     pub fn update_world_positions(&mut self) {
+        let rotations = self.world_rotations();
         for i in 0..self.joints.len() {
+            let local = self.joints[i].local_position;
             let world_pos = if let Some(parent_idx) = self.joints[i].parent {
                 let parent_world = self.joints[parent_idx].world_position;
-                parent_world + self.joints[i].local_position
+                match rotations[parent_idx] {
+                    None => parent_world + local,
+                    Some(r) => parent_world + r.apply(local),
+                }
             } else {
-                self.joints[i].local_position
+                local
             };
-            self.joints[i].world_position = world_pos;
+            self.joints[i].world_position = crate::nan::canon3(world_pos);
         }
+    }
+
+    /// The world rotation of every joint in index order; `None` where it is the identity
+    /// because every local rotation from the root down to the joint is exactly zero.
+    fn world_rotations(&self) -> Vec<Option<Rot3>> {
+        let mut out: Vec<Option<Rot3>> = Vec::with_capacity(self.joints.len());
+        for j in &self.joints {
+            let parent = j.parent.and_then(|p| out[p]);
+            let e = j.local_rotation;
+            let local_is_zero = e.x == 0.0 && e.y == 0.0 && e.z == 0.0;
+            out.push(match (parent, local_is_zero) {
+                (parent, true) => parent,
+                (None, false) => Some(Rot3::from_euler(e)),
+                (Some(p), false) => Some(p.mul(Rot3::from_euler(e))),
+            });
+        }
+        out
     }
 
     /// 関節数。
@@ -305,10 +346,20 @@ impl Skeleton {
             .map(|j| crate::nan::canon3(j.world_position))
     }
 
-    /// 関節のローカル回転を設定。
+    /// The world axes of a joint's frame: the images of its local X, Y and Z axes under its
+    /// world rotation (the columns of the rotation matrix), each a unit vector up to rounding
+    #[must_use]
+    pub fn joint_world_axes(&self, id: BoneId) -> Option<[Vec3k; 3]> {
+        let i = self.joints.iter().position(|j| j.id == id)?;
+        let r = self.world_rotations()[i].unwrap_or(Rot3::IDENTITY);
+        Some([0, 1, 2].map(|c| crate::nan::canon3(r.column(c))))
+    }
+
+    /// 関節のローカル回転を設定し、ワールド位置を計算し直す。
     pub fn set_rotation(&mut self, id: BoneId, rotation: Vec3k) {
         if let Some(j) = self.joints.iter_mut().find(|j| j.id == id) {
-            j.local_rotation = rotation;
+            j.local_rotation = crate::nan::canon3(rotation);
+            self.update_world_positions();
         }
     }
 
@@ -355,6 +406,61 @@ impl Skeleton {
             height: self.height,
         }
         .canonical();
+    }
+}
+
+/// A rotation matrix, by rows
+#[derive(Debug, Clone, Copy)]
+struct Rot3([Vec3k; 3]);
+
+impl Rot3 {
+    const IDENTITY: Self = Self([
+        Vec3k::new(1.0, 0.0, 0.0),
+        Vec3k::new(0.0, 1.0, 0.0),
+        Vec3k::new(0.0, 0.0, 1.0),
+    ]);
+
+    /// `Rz(e.z) · Ry(e.y) · Rx(e.x)`
+    fn from_euler(e: Vec3k) -> Self {
+        let (sx, cx) = alice_det_math::sin_cos(e.x);
+        let (sy, cy) = alice_det_math::sin_cos(e.y);
+        let (sz, cz) = alice_det_math::sin_cos(e.z);
+        let rx = Self([
+            Vec3k::new(1.0, 0.0, 0.0),
+            Vec3k::new(0.0, cx, -sx),
+            Vec3k::new(0.0, sx, cx),
+        ]);
+        let ry = Self([
+            Vec3k::new(cy, 0.0, sy),
+            Vec3k::new(0.0, 1.0, 0.0),
+            Vec3k::new(-sy, 0.0, cy),
+        ]);
+        let rz = Self([
+            Vec3k::new(cz, -sz, 0.0),
+            Vec3k::new(sz, cz, 0.0),
+            Vec3k::new(0.0, 0.0, 1.0),
+        ]);
+        rz.mul(ry).mul(rx)
+    }
+
+    /// Column `c`: the image of the unit vector along axis `c`
+    fn column(self, c: usize) -> Vec3k {
+        let pick = |v: Vec3k| [v.x, v.y, v.z][c];
+        Vec3k::new(pick(self.0[0]), pick(self.0[1]), pick(self.0[2]))
+    }
+
+    /// `self · v`
+    fn apply(self, v: Vec3k) -> Vec3k {
+        Vec3k::new(self.0[0].dot(v), self.0[1].dot(v), self.0[2].dot(v))
+    }
+
+    /// `self · other`
+    fn mul(self, other: Self) -> Self {
+        let c = [other.column(0), other.column(1), other.column(2)];
+        Self(
+            self.0
+                .map(|row| Vec3k::new(row.dot(c[0]), row.dot(c[1]), row.dot(c[2]))),
+        )
     }
 }
 

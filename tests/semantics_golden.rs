@@ -15,7 +15,7 @@ use alice_kinematics::autorig::{
 use alice_kinematics::bones::{BoneClass, BoneOffsets, BoneSkeleton};
 use alice_kinematics::intent::ExtendedIntent;
 use alice_kinematics::predictor::QuinticCoeffs;
-use alice_kinematics::skeleton::Skeleton;
+use alice_kinematics::skeleton::{BoneId, Skeleton};
 use alice_kinematics::{ArmChain, Intent, IntentFlags, IntentType, Vec3k};
 use sha2::{Digest, Sha256};
 
@@ -260,5 +260,38 @@ fn distance_skinning_is_the_recorded_bits() {
         "distance skinning",
         &out,
         "23c41b0ce220a5e07adcb4bb84a11001b2e16e781276a686210ea6d33c1b321c",
+    );
+}
+
+/// Forward kinematics with rotations: a posed humanoid (a turned root, a raised arm, a bent
+/// elbow, a bent knee, angles on all three axes and one beyond pi), the bits of every joint's
+/// world position and world axes
+#[test]
+fn forward_kinematics_is_pinned() {
+    let mut s = Skeleton::with_height(1.70);
+    for (id, e) in [
+        (BoneId::Hips, Vec3k::new(0.0, 0.7, 0.0)),
+        (BoneId::LeftUpperArm, Vec3k::new(0.3, -0.2, 1.1)),
+        (BoneId::LeftLowerArm, Vec3k::new(0.0, 1.4, 0.0)),
+        (BoneId::RightLowerLeg, Vec3k::new(-1.2, 0.0, 0.0)),
+        (BoneId::Neck, Vec3k::new(0.1, 0.25, -0.05)),
+        (BoneId::RightHand, Vec3k::new(4.0, -3.5, 2.25)),
+    ] {
+        s.set_rotation(id, e);
+    }
+    let mut out = Vec::new();
+    for j in &s.joints {
+        let mut v = vec![s.joint_world_position(j.id).expect("joint")];
+        v.extend(s.joint_world_axes(j.id).expect("joint"));
+        for p in v {
+            for x in [p.x, p.y, p.z] {
+                out.extend_from_slice(&x.to_bits().to_le_bytes());
+            }
+        }
+    }
+    assert_golden(
+        "forward kinematics",
+        &out,
+        "7f9da974eab9fb0fa0dcb053775581a5eca9f7157257aa273606527e193516be",
     );
 }

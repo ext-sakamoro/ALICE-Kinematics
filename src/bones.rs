@@ -19,7 +19,8 @@
 //!
 //! [`BoneSkeleton::from_offsets`] places bones by offsets: a bone's world head is its parent's
 //! world tail plus its `head_offset` (a root's is its `head_offset`), and its world tail is its
-//! world head plus its `tail_offset`, in index order. Translation only, like
+//! world head plus its `tail_offset`, in index order. Translation only: a bone has no rotation
+//! input here, unlike
 //! [`Skeleton::update_world_positions`](crate::skeleton::Skeleton::update_world_positions).
 //! [`BoneSkeleton::from_world`] takes world heads and tails as given (a rig read from a file).
 //!
