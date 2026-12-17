@@ -267,3 +267,57 @@ fn set_rotation_moves_joints_and_reset_restores_the_bits() {
     }
     assert_eq!(compared, s.joints.len());
 }
+
+/// Zero rotations keep the rest bits, signed zeros included: with the root's and the left arm's
+/// X offsets at `-0.0` and every angle set to zero (`+0.0` and `-0.0`), each joint's world
+/// position is the translation-only sum to the bit. A product with the identity matrix would
+/// turn a `-0.0` coordinate into `+0.0` (`1 · -0 + 0 · y` is `+0` for `y > 0`), so this pins the
+/// path that skips the product, not only the value.
+#[test]
+fn zero_rotations_keep_the_rest_bits_signed_zeros_included() {
+    let mut s = Skeleton::default_humanoid();
+    let root = s
+        .joints
+        .iter()
+        .position(|j| j.parent.is_none())
+        .expect("root");
+    let mut neg = vec![root];
+    for id in [BoneId::Spine, BoneId::LeftUpperArm, BoneId::LeftLowerArm] {
+        neg.push(index(&s, id));
+    }
+    for &i in &neg {
+        s.joints[i].local_position.x = -0.0;
+    }
+    s.update_world_positions();
+    let ids: Vec<BoneId> = s.joints.iter().map(|j| j.id).collect();
+    for (k, id) in ids.iter().enumerate() {
+        let zero = if k % 2 == 0 {
+            Vec3k::ZERO
+        } else {
+            Vec3k::new(-0.0, -0.0, -0.0)
+        };
+        s.set_rotation(*id, zero);
+    }
+    let mut compared = 0;
+    let mut negative_zeros = 0;
+    for (i, j) in s.joints.iter().enumerate() {
+        let want = rest_sum(&s, i);
+        let got = at(&s, j.id);
+        assert_eq!(
+            (got.x.to_bits(), got.y.to_bits(), got.z.to_bits()),
+            (want.x.to_bits(), want.y.to_bits(), want.z.to_bits()),
+            "{:?}",
+            j.id
+        );
+        if want.x.to_bits() == (-0.0_f32).to_bits() {
+            negative_zeros += 1;
+        }
+        compared += 1;
+    }
+    assert_eq!(compared, s.joints.len());
+    // the scene reaches the signed zero below the root, where the product would flip it
+    assert!(
+        negative_zeros >= 2,
+        "only {negative_zeros} joints at x = -0.0"
+    );
+}
