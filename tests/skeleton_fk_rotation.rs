@@ -401,16 +401,27 @@ fn sc(t: f32) -> (f64, f64) {
     (f64::from(t).sin(), f64::from(t).cos())
 }
 
+/// Narrows an `f64` reference value to the crate's `f32` (rounded to nearest on purpose)
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the reference is computed in f64 and compared with the crate's f32 output: the narrowing is the comparison's"
+)]
+fn narrow(v: [f64; 3]) -> Vec3k {
+    Vec3k::new(v[0] as f32, v[1] as f32, v[2] as f32)
+}
+
 fn add64(p: Vec3k, d: [f64; 3]) -> Vec3k {
-    Vec3k::new(
-        (f64::from(p.x) + d[0]) as f32,
-        (f64::from(p.y) + d[1]) as f32,
-        (f64::from(p.z) + d[2]) as f32,
-    )
+    narrow([
+        f64::from(p.x) + d[0],
+        f64::from(p.y) + d[1],
+        f64::from(p.z) + d[2],
+    ])
 }
 
 /// Angles off the quarter turns: at 0, 90 and 180 degrees sine and cosine are exactly 0 and ±1,
-/// so a formula that swaps them, or swaps an axis, can agree there. Here the angles are 30 and
+/// so every product in the rotation has one factor that is 0 or ±1 and a term with a wrong
+/// factor can vanish there; at these angles every term of every product is a proper fraction
+/// and shows. Here the angles are 30 and
 /// 37 degrees (as `f32`), and the expected values use `f64` sine and cosine of the same `f32`
 /// angle, so the angle itself carries no error; the bound is the same `TOL_ULPS` as above
 /// (sin/cos within an ulp, one rounding per product and add, at most 2 rotations deep).
@@ -426,38 +437,38 @@ fn add64(p: Vec3k, d: [f64; 3]) -> Vec3k {
 ///   with the forearm's world axes the columns of that product.
 #[test]
 fn angles_off_the_quarter_turns_match_the_closed_forms() {
-    let a = 30.0_f32.to_radians();
-    let b = 37.0_f32.to_radians();
-    let c = (-52.0_f32).to_radians();
-    let (sa, ca) = sc(a);
-    let (sb, cb) = sc(b);
-    let (s_c, c_c) = sc(c);
+    type Turn = fn([f64; 3], f64, f64) -> [f64; 3];
+    let alpha = 30.0_f32.to_radians();
+    let beta = 37.0_f32.to_radians();
+    let gamma = (-52.0_f32).to_radians();
+    let (sa, ca) = sc(alpha);
+    let (sb, cb) = sc(beta);
+    let (s_c, c_c) = sc(gamma);
     let mut compared = 0;
 
     // the elbow bent about Z
-    for t in [a, b] {
+    for theta in [alpha, beta] {
         let mut s = Skeleton::default_humanoid();
         chain_preconditions(&s);
         let elbow = at(&s, BoneId::LeftLowerArm);
         let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
-        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, 0.0, t));
+        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, 0.0, theta));
         let scale = scale_of(&s, index(&s, BoneId::LeftHand));
-        let (st, ct) = sc(t);
+        let (st, ct) = sc(theta);
         let want = add64(elbow, rz64([l2, 0.0, 0.0], st, ct));
         compared += close(at(&s, BoneId::LeftLowerArm), elbow, scale, "elbow");
         compared += close(
             at(&s, BoneId::LeftHand),
             want,
             scale,
-            &format!("hand at {t}"),
+            &format!("hand at {theta}"),
         );
     }
 
     // composed: parent about X or Z, child about Y
-    type Turn = fn([f64; 3], f64, f64) -> [f64; 3];
     let parents: [(Vec3k, Turn, &str); 2] = [
-        (Vec3k::new(a, 0.0, 0.0), rx64, "Rx(a) Ry(b)"),
-        (Vec3k::new(0.0, 0.0, a), rz64, "Rz(a) Ry(b)"),
+        (Vec3k::new(alpha, 0.0, 0.0), rx64, "Rx(alpha) Ry(beta)"),
+        (Vec3k::new(0.0, 0.0, alpha), rz64, "Rz(alpha) Ry(beta)"),
     ];
     for (parent, turn, what) in parents {
         let mut s = Skeleton::default_humanoid();
@@ -466,7 +477,7 @@ fn angles_off_the_quarter_turns_match_the_closed_forms() {
         let l1 = f64::from(offset(&s, BoneId::LeftLowerArm).x);
         let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
         s.set_rotation(BoneId::LeftUpperArm, parent);
-        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, b, 0.0));
+        s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(0.0, beta, 0.0));
         let scale = scale_of(&s, index(&s, BoneId::LeftHand));
         let elbow = turn([l1, 0.0, 0.0], sa, ca);
         let hand = turn(ry64([l2, 0.0, 0.0], sb, cb), sa, ca);
@@ -491,12 +502,12 @@ fn angles_off_the_quarter_turns_match_the_closed_forms() {
     chain_preconditions(&s);
     let elbow = at(&s, BoneId::LeftLowerArm);
     let l2 = f64::from(offset(&s, BoneId::LeftHand).x);
-    s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(a, b, c));
+    s.set_rotation(BoneId::LeftLowerArm, Vec3k::new(alpha, beta, gamma));
     let scale = scale_of(&s, index(&s, BoneId::LeftHand));
-    let r = |v: [f64; 3]| rz64(ry64(rx64(v, sa, ca), sb, cb), s_c, c_c);
+    let rot = |v: [f64; 3]| rz64(ry64(rx64(v, sa, ca), sb, cb), s_c, c_c);
     compared += close(
         at(&s, BoneId::LeftHand),
-        add64(elbow, r([l2, 0.0, 0.0])),
+        add64(elbow, rot([l2, 0.0, 0.0])),
         scale,
         "hand Rz Ry Rx",
     );
@@ -507,13 +518,8 @@ fn angles_off_the_quarter_turns_match_the_closed_forms() {
         .into_iter()
         .enumerate()
     {
-        let col = r(unit);
-        compared += close(
-            axes[k],
-            Vec3k::new(col[0] as f32, col[1] as f32, col[2] as f32),
-            1.0,
-            &format!("forearm axis {k}"),
-        );
+        let col = rot(unit);
+        compared += close(axes[k], narrow(col), 1.0, &format!("forearm axis {k}"));
     }
     assert_eq!(compared, 4 * 3 + 4 * 3 + 3 + 3 * 3);
 }
