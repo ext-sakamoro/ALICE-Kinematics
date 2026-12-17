@@ -368,7 +368,10 @@ fn every_joint_turns_with_a_root_rotated_about_x_and_about_z() {
                 moved += 1;
             }
         }
-        assert!(moved >= 8, "{what}: only {moved} joints off the hips' level");
+        assert!(
+            moved >= 8,
+            "{what}: only {moved} joints off the hips' level"
+        );
     }
     assert_eq!(compared, 2 * 3 * Skeleton::default_humanoid().joints.len());
 }

@@ -338,6 +338,27 @@ fn boundary_skeleton_joint_world_position() {
     assert_canonical("joint_world_position", &v3(head));
 }
 
+/// a NaN angle written straight into the joint (not through `set_rotation`, which stores it
+/// canonical) reaches the rotation matrices; the axes come out canonical
+#[test]
+fn boundary_skeleton_joint_world_axes() {
+    let mut s = Skeleton::default_humanoid();
+    let hips = s
+        .joints
+        .iter()
+        .position(|j| j.id == BoneId::Hips)
+        .expect("the humanoid has hips");
+    s.joints[hips].local_rotation = Vec3k::new(odd_nan(), 0.0, 0.0);
+    let axes = s
+        .joint_world_axes(BoneId::Head)
+        .expect("the humanoid has a head");
+    let mut out = Vec::new();
+    for a in axes {
+        out.extend(v3(a));
+    }
+    assert_canonical("joint_world_axes", &out);
+}
+
 #[test]
 fn boundary_skeleton_distance_between() {
     let s = Skeleton::with_height(odd_nan());
